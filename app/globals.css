@@ -1,26 +1,70 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0b0b0c;
+  --surface: #17181a;
+  --foreground: #f2f0eb;
+  --muted: #8b8a85;
+  --accent: #e8a317;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+}
+
+@theme {
+  --animate-enter: enter 0.45s ease-out both;
+  --animate-pop: pop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-slam-left: slam-left 0.55s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+  --animate-slam-right: slam-right 0.55s cubic-bezier(0.2, 1.2, 0.4, 1) both;
+  --animate-stamp: stamp 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+  --animate-scan: scan 2.2s linear infinite;
+  --animate-fill: fill 4.5s linear both;
+
+  @keyframes enter {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: scale(1.8); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes slam-left {
+    from { opacity: 0; transform: translateX(-80px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes slam-right {
+    from { opacity: 0; transform: translateX(80px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes stamp {
+    from { opacity: 0; transform: scale(2.4) rotate(-6deg); }
+    to { opacity: 1; transform: scale(1) rotate(0); }
+  }
+  @keyframes scan {
+    from { top: 0; }
+    to { top: 100%; }
+  }
+  @keyframes fill {
+    from { width: 0; }
+    to { width: 100%; }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }
