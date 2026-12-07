@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import Link from "next/link";
 import {
   HUNT_SECONDS,
@@ -12,6 +12,7 @@ import {
   pickOpponent,
   makeRound,
   judge,
+  photoEntry,
 } from "./mockBattle";
 
 const REVEAL_MS = 4500;
@@ -105,7 +106,7 @@ function reducer(state, action) {
       const next = {
         ...state,
         phase: "waiting",
-        mine: { object: state.options[state.pick], text: state.caseText.trim() },
+                mine: { object: action.entry ?? state.options[state.pick], text: state.caseText.trim() },
       };
       return next.theirs ? resolve(next) : next;
     }
@@ -117,6 +118,8 @@ function reducer(state, action) {
       return { ...state, rematch: "accepted" };
     case "rematchDeclined":
       return { ...state, rematch: "declined" };
+    case "photo":
+      return { ...state, photo: action.value };
     case "next":
       return {
         ...state,
@@ -269,45 +272,113 @@ function Hunt({ state, dispatch }) {
 }
 
 function Submit({ state, dispatch }) {
+  const videoRef = useRef(null);
+  const [cam, setCam] = useState(() => (navigator.mediaDevices ? "starting" : "off"));
   const picked = state.options[state.pick];
+  const live = cam === "live";
+
+  useEffect(() => {
+    if (!navigator.mediaDevices) return;
+    let stopped = false;
+    let stream;
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: "environment" } })
+      .then((s) => {
+        if (stopped) return s.getTracks().forEach((t) => t.stop());
+        stream = s;
+        videoRef.current.srcObject = s;
+        setCam("live");
+      })
+      .catch(() => {
+        if (!stopped) setCam("off");
+      });
+    return () => {
+      stopped = true;
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  function snap() {
+    const v = videoRef.current;
+    const c = document.createElement("canvas");
+    c.width = 640;
+    c.height = Math.round((640 * v.videoHeight) / v.videoWidth) || 480;
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    dispatch({ type: "photo", value: c.toDataURL("image/jpeg", 0.7) });
+  }
+
   return (
     <>
       <Hud state={state} />
       <section className="mt-8 grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <div>
           <div className="relative aspect-[4/3] overflow-hidden border border-white/10 bg-background" style={gridBg}>
+            <video
+              ref={videoRef}
+              autoPlay
+              playsInline
+              muted
+              className={`absolute inset-0 size-full object-cover ${live ? "" : "hidden"}`}
+            />
+            {state.photo && <img src={state.photo} alt="Your submission" className="absolute inset-0 size-full object-cover" />}
             {corners.map((pos) => (
               <span key={pos} className={`absolute size-4 border-accent ${pos}`} />
             ))}
             <span className="absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-2 font-mono text-[10px] tracking-widest text-muted">
               <span className="size-1.5 animate-pulse rounded-full bg-red-500" />
-              CAM 1 · PLACEHOLDER
+              {live ? (state.photo ? "PHOTO TAKEN" : "CAM 1 · LIVE") : "CAM 1 · PLACEHOLDER"}
             </span>
-            <span className="absolute inset-x-0 h-px animate-scan bg-accent/60" />
-            <div className="absolute inset-0 flex flex-col items-center justify-center pb-6">
-              <span key={state.pick} className="animate-pop text-8xl sm:text-9xl">
-                {picked.emoji}
-              </span>
-              <p className="mt-3 font-mono text-xs tracking-widest">{picked.name.toUpperCase()}</p>
+            {!state.photo && <span className="absolute inset-x-0 h-px animate-scan bg-accent/60" />}
+            {cam === "starting" && (
+              <p className="absolute inset-0 flex items-center justify-center font-mono text-xs tracking-widest text-muted">
+                STARTING CAMERA...
+              </p>
+            )}
+            {cam === "off" && (
+              <>
+                <div className="absolute inset-0 flex flex-col items-center justify-center pb-6">
+                  <span key={state.pick} className="animate-pop text-8xl sm:text-9xl">
+                    {picked.emoji}
+                  </span>
+                  <p className="mt-3 font-mono text-xs tracking-widest">{picked.name.toUpperCase()}</p>
+                </div>
+                <p className="absolute inset-x-0 bottom-3 text-center font-mono text-[10px] tracking-widest text-muted">
+                  NO CAMERA · PICK WHAT YOU&apos;RE HOLDING UP
+                </p>
+              </>
+            )}
+          </div>
+
+          {live && (
+            <div className="mt-3 flex gap-3">
+              {state.photo ? (
+                <button onClick={() => dispatch({ type: "photo", value: null })} className={`${ghost} flex-1`}>
+                  Retake
+                </button>
+              ) : (
+                <button onClick={snap} className={`${cta} flex-1`}>
+                  Take photo
+                </button>
+              )}
             </div>
-            <p className="absolute inset-x-0 bottom-3 text-center font-mono text-[10px] tracking-widest text-muted">
-              NO REAL CAMERA YET · PICK WHAT YOU&apos;RE HOLDING UP
-            </p>
-          </div>
-          <div className="mt-3 grid grid-cols-4 gap-2">
-            {state.options.map((o, i) => (
-              <button
-                key={o.name}
-                onClick={() => dispatch({ type: "pick", index: i })}
-                className={`border p-2 text-center transition ${
-                  i === state.pick ? "border-accent bg-accent/10" : "border-white/10 hover:border-white/30"
-                }`}
-              >
-                <span className="block text-2xl">{o.emoji}</span>
-                <span className="block truncate font-mono text-[9px] tracking-widest text-muted">{o.name.toUpperCase()}</span>
-              </button>
-            ))}
-          </div>
+          )}
+
+          {cam === "off" && (
+            <div className="mt-3 grid grid-cols-4 gap-2">
+              {state.options.map((o, i) => (
+                <button
+                  key={o.name}
+                  onClick={() => dispatch({ type: "pick", index: i })}
+                  className={`border p-2 text-center transition ${
+                    i === state.pick ? "border-accent bg-accent/10" : "border-white/10 hover:border-white/30"
+                  }`}
+                >
+                  <span className="block text-2xl">{o.emoji}</span>
+                  <span className="block truncate font-mono text-[9px] tracking-widest text-muted">{o.name.toUpperCase()}</span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="flex flex-col">
@@ -325,7 +396,11 @@ function Submit({ state, dispatch }) {
             className="mt-2 border border-white/15 bg-background px-4 py-3 outline-none focus:border-accent"
           />
           <p className="mt-1 text-right font-mono text-[10px] tracking-widest text-muted">{state.caseText.length}/80</p>
-          <button onClick={() => dispatch({ type: "lock" })} className={`${cta} mt-4`}>
+          <button
+            disabled={cam === "starting" || (live && !state.photo)}
+            onClick={() => dispatch({ type: "lock", entry: state.photo ? photoEntry(state.photo) : null })}
+            className={`${cta} mt-4 disabled:opacity-40`}
+          >
             Submit &amp; lock in
           </button>
           <p className="mt-3 font-mono text-[10px] tracking-widest text-muted">NO TAKE-BACKS. YOUR PICK STAYS HIDDEN UNTIL THE REVEAL.</p>
@@ -364,9 +439,13 @@ function Entry({ side, name, sub, anim }) {
   const t = tone[side];
   return (
     <div className={`border border-white/10 bg-background ${anim}`}>
-      <div className={`flex aspect-[4/3] items-center justify-center ${t.tint}`} style={gridBg}>
+            <div className={`flex aspect-[4/3] items-center justify-center overflow-hidden ${t.tint}`} style={gridBg}>
         {sub ? (
-          <span className="text-8xl sm:text-9xl">{sub.object.emoji}</span>
+          sub.object.photo ? (
+            <img src={sub.object.photo} alt="" className="size-full object-cover" />
+          ) : (
+            <span className="text-8xl sm:text-9xl">{sub.object.emoji}</span>
+          )
         ) : (
           <p className="font-mono text-xs tracking-widest text-muted">NO SUBMISSION</p>
         )}
@@ -635,7 +714,15 @@ export default function BattleScreen() {
       </header>
 
       <div key={phase} className="mx-auto max-w-6xl animate-enter px-6 pb-16">
-        {phase === "intro" && <Intro state={state} onReady={() => dispatch({ type: "ready", ...makeRound(state.challenge) })} />}
+        {phase === "intro" && (
+  <Intro
+    state={state}
+    onReady={() => {
+      navigator.mediaDevices?.getUserMedia({ video: true }).then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
+      dispatch({ type: "ready", ...makeRound(state.challenge) });
+    }}
+  />
+)}
         {phase === "countdown" && <Countdown state={state} />}
         {phase === "hunt" && <Hunt state={state} dispatch={dispatch} />}
         {phase === "submit" && <Submit state={state} dispatch={dispatch} />}

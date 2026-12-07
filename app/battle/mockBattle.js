@@ -1,4 +1,4 @@
-export const HUNT_SECONDS = 60;
+export const HUNT_SECONDS = 30;
 export const WIN_REP = 25;
 export const FORFEIT_REP = 10;
 
@@ -52,11 +52,11 @@ export const challenges = [
   task: "Find the object most likely to steal everything in the settlement.",
   sub: "THE LAWYERS ARE WATCHING",
   objects: [
-    { name: "Suitcase", emoji: "🧳", scores: [9, 6, 8], line: "Suitcase takes everything and leaves. Even took the judge's chair." },
-    { name: "Calculator", emoji: "🧮", scores: [7, 5, 9], line: "Calculator has already divided the assets. Somehow owes everyone money." },
-    { name: "Pillow", emoji: "🛏️", scores: [5, 7, 4], line: "Pillow claims emotional damages. Has contributed absolutely nothing." },
-    { name: "TV remote", emoji: "📺", scores: [6, 8, 7], line: "TV remote stole custody of the television. A calculated move." },
-    { name: "Briefcase", emoji: "💼", scores: [8, 7, 6], line: "Briefcase arrived with forged documents and left with the house." },
+   { name: "Suitcase", emoji: "🧳", scores: [9, 6, 8], line: "Suitcase takes everything and leaves. Even took the judge's chair." },
+{ name: "Calculator", emoji: "🧮", scores: [7, 5, 9], line: "Calculator has already divided the assets. Somehow owes everyone money." },
+{ name: "Pillow", emoji: "🛏️", scores: [5, 7, 4], line: "Pillow claims emotional damages. Has contributed absolutely nothing." },
+{ name: "TV remote", emoji: "📺", scores: [6, 8, 5], line: "TV remote stole custody of the television. A calculated move." },
+{ name: "Briefcase", emoji: "💼", scores: [8, 6, 6], line: "Briefcase arrived with forged documents and left with the house." },
   ],
 },
   {
@@ -125,7 +125,7 @@ export function makeRound(challenge) {
   return {
     options,
     plan: {
-      at: misses ? null : 14 + Math.floor(Math.random() * 32),
+      at: misses ? null : 8 + Math.floor(Math.random() * 17),
       object: theirs,
       text: opponentCases[Math.floor(Math.random() * opponentCases.length)],
     },
@@ -141,4 +141,20 @@ export function judge(mine, theirs) {
   const you = total(mine.object.scores);
   const rival = total(theirs.object.scores);
   return { kind: "judged", winner: you > rival ? "you" : "rival", you, rival, rep: you > rival ? WIN_REP : 0 };
+}
+
+const photoLines = [
+  "Real photo, real effort. The judge is cautiously impressed.",
+  "Questionable lighting, confident framing. Respect.",
+  "Held up with zero shame. That counts for something.",
+  "Blurry but committed. Commitment is a score.",
+];
+
+export function photoEntry(photo) {
+  return {
+    name: "Your photo",
+    photo,
+    scores: [0, 0, 0].map(() => 3 + Math.floor(Math.random() * 7)),
+    line: photoLines[Math.floor(Math.random() * photoLines.length)],
+  };
 }
