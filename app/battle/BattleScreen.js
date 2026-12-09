@@ -54,14 +54,20 @@ const initial = {
   plan: null,
   pick: 0,
   caseText: "",
+  photo: null,
   mine: null,
   theirs: null,
   result: null,
   rematch: "idle",
+  judgeStatus: "none", // none | loading | error | done
+  revealOver: false,
 };
 
+// Moves to the reveal. A real photo vs. a real rival submission goes to the AI judge.
 function resolve(state) {
-  return { ...state, phase: "reveal", result: judge(state.mine, state.theirs) };
+  const result = judge(state.mine, state.theirs);
+  const real = result.kind === "judged" && Boolean(state.mine.object.photo);
+  return { ...state, phase: "reveal", result, revealOver: false, judgeStatus: real ? "loading" : "none" };
 }
 
 function reducer(state, action) {
@@ -76,9 +82,12 @@ function reducer(state, action) {
         plan: action.plan,
         pick: 0,
         caseText: "",
+        photo: null,
         mine: null,
         theirs: null,
         result: null,
+        judgeStatus: "none",
+        revealOver: false,
       };
     case "count":
       if (state.count > 1) return { ...state, count: state.count - 1 };
@@ -101,15 +110,30 @@ function reducer(state, action) {
       return { ...state, pick: action.index };
     case "caseText":
       return { ...state, caseText: action.value.slice(0, 80) };
+    case "photo":
+      return { ...state, photo: action.value };
     case "lock": {
       if (state.phase !== "submit") return state;
       const next = {
         ...state,
         phase: "waiting",
-                mine: { object: action.entry ?? state.options[state.pick], text: state.caseText.trim() },
+        mine: { object: action.entry ?? state.options[state.pick], text: state.caseText.trim() },
       };
       return next.theirs ? resolve(next) : next;
     }
+    case "revealOver":
+      return { ...state, revealOver: true };
+    case "judged": {
+      if (!state.mine) return state;
+      const mine = { ...state.mine, object: { ...state.mine.object, scores: action.scores, line: action.line } };
+      return { ...state, mine, result: judge(mine, state.theirs), judgeStatus: "done" };
+    }
+    case "judgeError":
+      return { ...state, judgeStatus: "error" };
+    case "judgeRetry":
+      return { ...state, judgeStatus: "loading" };
+    case "judgeSkip":
+      return { ...state, judgeStatus: "done" };
     case "verdict":
       return state.phase === "reveal" ? { ...state, phase: "verdict", rep: state.rep + state.result.rep } : state;
     case "rematchWait":
@@ -118,8 +142,6 @@ function reducer(state, action) {
       return { ...state, rematch: "accepted" };
     case "rematchDeclined":
       return { ...state, rematch: "declined" };
-    case "photo":
-      return { ...state, photo: action.value };
     case "next":
       return {
         ...state,
@@ -128,10 +150,13 @@ function reducer(state, action) {
         challenge: action.challenge,
         used: action.used,
         opponent: action.opponent,
+        photo: null,
         mine: null,
         theirs: null,
         result: null,
         rematch: "idle",
+        judgeStatus: "none",
+        revealOver: false,
       };
     default:
       return state;
@@ -439,7 +464,7 @@ function Entry({ side, name, sub, anim }) {
   const t = tone[side];
   return (
     <div className={`border border-white/10 bg-background ${anim}`}>
-            <div className={`flex aspect-[4/3] items-center justify-center overflow-hidden ${t.tint}`} style={gridBg}>
+      <div className={`flex aspect-[4/3] items-center justify-center overflow-hidden ${t.tint}`} style={gridBg}>
         {sub ? (
           sub.object.photo ? (
             <img src={sub.object.photo} alt="" className="size-full object-cover" />
@@ -460,6 +485,9 @@ function Entry({ side, name, sub, anim }) {
 }
 
 function Reveal({ state, dispatch }) {
+  const loading = state.judgeStatus === "loading";
+  const failed = state.judgeStatus === "error";
+
   return (
     <section className="pt-10">
       <p className="text-center font-mono text-xs tracking-widest text-accent">THE REVEAL</p>
@@ -471,14 +499,35 @@ function Reveal({ state, dispatch }) {
       </div>
       <div className="mx-auto mt-8 max-w-md text-center">
         <p className="font-mono text-xs tracking-widest text-muted">
-          {state.result.kind === "judged" ? "THE JUDGE IS COMPARING BOTH..." : "SETTLING THE RESULT..."}
+          {failed
+            ? "THE JUDGE DROPPED THE BALL."
+            : loading && state.revealOver
+              ? "THE JUDGE IS STILL LOOKING..."
+              : state.result.kind === "judged"
+                ? "THE JUDGE IS COMPARING BOTH..."
+                : "SETTLING THE RESULT..."}
         </p>
         <div className="mt-3 h-1.5 bg-white/10">
           <div className="h-full animate-fill bg-accent" />
         </div>
-        <button onClick={() => dispatch({ type: "verdict" })} className="mt-4 font-mono text-[10px] tracking-widest text-muted hover:text-foreground">
-          SKIP →
-        </button>
+        {failed ? (
+          <div className="mt-4 flex justify-center gap-3">
+            <button onClick={() => dispatch({ type: "judgeRetry" })} className={ghost}>
+              Retry
+            </button>
+            <button onClick={() => dispatch({ type: "judgeSkip" })} className={ghost}>
+              Use mock score
+            </button>
+          </div>
+        ) : (
+          <button
+            disabled={loading}
+            onClick={() => dispatch({ type: "revealOver" })}
+            className="mt-4 font-mono text-[10px] tracking-widest text-muted hover:text-foreground disabled:opacity-40"
+          >
+            SKIP →
+          </button>
+        )}
       </div>
     </section>
   );
@@ -681,11 +730,40 @@ export default function BattleScreen() {
     return () => clearInterval(id);
   }, [live]);
 
+  // The reveal always plays for REVEAL_MS before the verdict is allowed.
   useEffect(() => {
     if (phase !== "reveal") return;
-    const id = setTimeout(() => dispatch({ type: "verdict" }), REVEAL_MS);
+    const id = setTimeout(() => dispatch({ type: "revealOver" }), REVEAL_MS);
     return () => clearTimeout(id);
   }, [phase]);
+
+  // Sends the player's photo to the Groq judge while judgeStatus is "loading".
+  useEffect(() => {
+    if (state.judgeStatus !== "loading") return;
+    let stale = false;
+    fetch("/api/judge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        image: state.mine.object.photo,
+        challenge: `${state.challenge.setup} ${state.challenge.task}`,
+        caseText: state.mine.text,
+      }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d) => !stale && dispatch({ type: "judged", scores: d.scores, line: d.line }))
+      .catch(() => !stale && dispatch({ type: "judgeError" }));
+    return () => {
+      stale = true;
+    };
+  }, [state.judgeStatus]);
+
+  // Verdict opens once the reveal has played and the judge is done (or wasn't needed).
+  useEffect(() => {
+    if (phase === "reveal" && state.revealOver && (state.judgeStatus === "none" || state.judgeStatus === "done")) {
+      dispatch({ type: "verdict" });
+    }
+  }, [phase, state.revealOver, state.judgeStatus]);
 
   useEffect(() => {
     if (rematch === "waiting") {
@@ -715,14 +793,14 @@ export default function BattleScreen() {
 
       <div key={phase} className="mx-auto max-w-6xl animate-enter px-6 pb-16">
         {phase === "intro" && (
-  <Intro
-    state={state}
-    onReady={() => {
-      navigator.mediaDevices?.getUserMedia({ video: true }).then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
-      dispatch({ type: "ready", ...makeRound(state.challenge) });
-    }}
-  />
-)}
+          <Intro
+            state={state}
+            onReady={() => {
+              navigator.mediaDevices?.getUserMedia({ video: true }).then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
+              dispatch({ type: "ready", ...makeRound(state.challenge) });
+            }}
+          />
+        )}
         {phase === "countdown" && <Countdown state={state} />}
         {phase === "hunt" && <Hunt state={state} dispatch={dispatch} />}
         {phase === "submit" && <Submit state={state} dispatch={dispatch} />}

@@ -47,18 +47,18 @@ export const challenges = [
     ],
   },
   {
-  id: "divorce",
-  setup: "Your household objects are getting divorced.",
-  task: "Find the object most likely to steal everything in the settlement.",
-  sub: "THE LAWYERS ARE WATCHING",
-  objects: [
-   { name: "Suitcase", emoji: "🧳", scores: [9, 6, 8], line: "Suitcase takes everything and leaves. Even took the judge's chair." },
-{ name: "Calculator", emoji: "🧮", scores: [7, 5, 9], line: "Calculator has already divided the assets. Somehow owes everyone money." },
-{ name: "Pillow", emoji: "🛏️", scores: [5, 7, 4], line: "Pillow claims emotional damages. Has contributed absolutely nothing." },
-{ name: "TV remote", emoji: "📺", scores: [6, 8, 5], line: "TV remote stole custody of the television. A calculated move." },
-{ name: "Briefcase", emoji: "💼", scores: [8, 6, 6], line: "Briefcase arrived with forged documents and left with the house." },
-  ],
-},
+    id: "divorce",
+    setup: "Your household objects are getting divorced.",
+    task: "Find the object most likely to steal everything in the settlement.",
+    sub: "THE LAWYERS ARE WATCHING",
+    objects: [
+      { name: "Suitcase", emoji: "🧳", scores: [9, 6, 8], line: "Suitcase takes everything and leaves. Even took the judge's chair." },
+      { name: "Calculator", emoji: "🧮", scores: [7, 5, 9], line: "Calculator has already divided the assets. Somehow owes everyone money." },
+      { name: "Pillow", emoji: "🛏️", scores: [5, 7, 4], line: "Pillow claims emotional damages. Has contributed absolutely nothing." },
+      { name: "TV remote", emoji: "📺", scores: [6, 8, 5], line: "TV remote stole custody of the television. A calculated move." },
+      { name: "Briefcase", emoji: "💼", scores: [8, 6, 6], line: "Briefcase arrived with forged documents and left with the house." },
+    ],
+  },
   {
     id: "knight",
     setup: "A dragon is terrorizing the village.",
@@ -143,6 +143,8 @@ export function judge(mine, theirs) {
   return { kind: "judged", winner: you > rival ? "you" : "rival", you, rival, rep: you > rival ? WIN_REP : 0 };
 }
 
+// Fallback lines and scores, used only until the real judge answers
+// (or if the player picks "Use mock score" after an error).
 const photoLines = [
   "Real photo, real effort. The judge is cautiously impressed.",
   "Questionable lighting, confident framing. Respect.",

@@ -323,7 +323,7 @@ export default function Home() {
             is waiting.
           </h2>
           <Link
-            href="/battle"
+            href="/find"
             className="inline-flex items-center gap-3 bg-accent px-8 py-5 font-mono text-sm font-bold uppercase tracking-widest text-background shadow-[6px_6px_0_0_rgba(232,163,23,0.25)] transition hover:brightness-110"
           >
             Start a battle <span aria-hidden>→</span>
